@@ -1,0 +1,19 @@
+{
+  "name": "sklep-internetowy-backend",
+  "version": "1.0.0",
+  "description": "Aplikacja backendowa sklepu internetowego - Zadanie 3",
+  "type": "module",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "seed": "node src/db/seed.js",
+    "test": "node --test tests/api.test.js"
+  },
+  "dependencies": {
+    "better-sqlite3": "^11.7.0",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "http-status-codes": "^2.3.0"
+  }
+}
