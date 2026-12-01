@@ -122,7 +122,10 @@ describe('Sklep internetowy API', () => {
     assert.equal(orderRes.status, StatusCodes.CREATED);
     const order = await orderRes.json();
     assert.equal(order.username, 'anna_nowak');
-    assert.equal(order.statusName, ORDER_STATUSES.UNCONFIRMED);
+    const unconfirmedStatus = statuses.find(
+      (s) => s.name === ORDER_STATUSES.UNCONFIRMED
+    );
+    assert.equal(order.statusId, unconfirmedStatus.id);
     assert.equal(order.approvedAt, null);
     assert.equal(order.items.length, 2);
     assert.equal(order.items[0].unitPrice, 100.0);

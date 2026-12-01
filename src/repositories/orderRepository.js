@@ -29,10 +29,8 @@ export class OrderRepository {
     const orders = this.db
       .prepare(`
         SELECT o.id, o.created_at AS createdAt, o.approved_at AS approvedAt,
-               o.status_id AS statusId, s.name AS statusName,
-               o.username, o.email, o.phone
+               o.status_id AS statusId, o.username, o.email, o.phone
         FROM orders o
-        JOIN order_statuses s ON o.status_id = s.id
         ${whereClause}
         ORDER BY o.id
       `)
@@ -61,10 +59,8 @@ export class OrderRepository {
     const order = this.db
       .prepare(`
         SELECT o.id, o.created_at AS createdAt, o.approved_at AS approvedAt,
-               o.status_id AS statusId, s.name AS statusName,
-               o.username, o.email, o.phone
+               o.status_id AS statusId, o.username, o.email, o.phone
         FROM orders o
-        JOIN order_statuses s ON o.status_id = s.id
         WHERE o.id = ?
       `)
       .get(id);

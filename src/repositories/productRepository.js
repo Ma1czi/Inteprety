@@ -10,10 +10,8 @@ export class ProductRepository {
     return this.db
       .prepare(`
         SELECT p.id, p.name, p.description, p.unit_price AS unitPrice,
-               p.unit_weight AS unitWeight, p.category_id AS categoryId,
-               c.name AS categoryName
+               p.unit_weight AS unitWeight, p.category_id AS categoryId
         FROM products p
-        JOIN categories c ON p.category_id = c.id
         ORDER BY p.id
       `)
       .all();
@@ -23,10 +21,8 @@ export class ProductRepository {
     return this.db
       .prepare(`
         SELECT p.id, p.name, p.description, p.unit_price AS unitPrice,
-               p.unit_weight AS unitWeight, p.category_id AS categoryId,
-               c.name AS categoryName
+               p.unit_weight AS unitWeight, p.category_id AS categoryId
         FROM products p
-        JOIN categories c ON p.category_id = c.id
         WHERE p.id = ?
       `)
       .get(id);

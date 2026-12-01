@@ -65,3 +65,52 @@ npm test
 
 ### Stany zamówienia
 - `GET /order-statuses` — lista wszystkich stanów zamówienia
+
+## Przykłady użycia (dodawanie i aktualizacja)
+
+### Dodanie produktu (`POST /products`)
+```bash
+curl -X POST http://localhost:3000/products \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "Mysz bezprzewodowa",
+    "description": "Ergonomiczna mysz optyczna 2.4 GHz",
+    "unitPrice": 129.99,
+    "unitWeight": 0.12,
+    "categoryId": 1
+  }'
+```
+
+### Aktualizacja produktu (`PATCH /products/:id`)
+```bash
+curl -X PATCH http://localhost:3000/products/1 \
+  -H "Content-Type: application/json" \
+  -d '{
+    "unitPrice": 119.99,
+    "description": "Ergonomiczna mysz optyczna 2.4 GHz (promocja)"
+  }'
+```
+
+### Utworzenie zamówienia (`POST /orders`)
+```bash
+curl -X POST http://localhost:3000/orders \
+  -H "Content-Type: application/json" \
+  -d '{
+    "username": "jan_kowalski",
+    "email": "jan.kowalski@example.com",
+    "phone": "+48123456789",
+    "items": [
+      { "productId": 1, "quantity": 2 },
+      { "productId": 2, "quantity": 1 }
+    ]
+  }'
+```
+
+### Zmiana stanu zamówienia (`PATCH /orders/:id/status`)
+```bash
+curl -X PATCH http://localhost:3000/orders/1/status \
+  -H "Content-Type: application/json" \
+  -d '{
+    "statusId": 2
+  }'
+```

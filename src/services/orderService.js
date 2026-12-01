@@ -210,11 +210,12 @@ export class OrderService {
       );
     }
 
-    const allowedNext = ALLOWED_TRANSITIONS[order.statusName] || [];
+    const currentStatus = this.orderStatusRepository.findById(order.statusId);
+    const allowedNext = ALLOWED_TRANSITIONS[currentStatus.name] || [];
     if (!allowedNext.includes(targetStatus.name)) {
       throw new ProblemError(
         StatusCodes.CONFLICT,
-        `Niedozwolona zmiana stanu zamówienia ze stanu '${order.statusName}' na '${targetStatus.name}'.`
+        `Niedozwolona zmiana stanu zamówienia ze stanu '${currentStatus.name}' na '${targetStatus.name}'.`
       );
     }
 
