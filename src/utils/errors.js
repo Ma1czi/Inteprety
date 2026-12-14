@@ -1,39 +1,53 @@
-import { getReasonPhrase } from 'http-status-codes';
+import { getReasonPhrase, StatusCodes } from 'http-status-codes';
 
 /**
- * Custom error representing an RFC 9457 Problem Details response.
+ * Error returned to the client in the Problem Details format (RFC 9457).
  */
 export class ProblemError extends Error {
   /**
    * @param {number} status HTTP status code
    * @param {string} detail Human-readable explanation of the problem
-   * @param {object} [options]
-   * @param {string} [options.field] Name of the invalid field (for validation errors)
-   * @param {string} [options.title] Short, human-readable summary
-   * @param {string} [options.type] URI reference identifying the problem type
+   * @param {{ field?: string }} [options] Name of the invalid field (for validation errors)
    */
   constructor(status, detail, options = {}) {
     super(detail);
-    this.name = 'ProblemError';
     this.status = status;
     this.detail = detail;
-    this.title = options.title || getReasonPhrase(status);
-    this.type = options.type || 'about:blank';
-    if (options.field !== undefined) {
-      this.field = options.field;
-    }
+    this.field = options.field;
   }
 
   toProblemDetails() {
-    const body = {
-      type: this.type,
-      title: this.title,
+    return {
+      type: 'about:blank',
+      title: getReasonPhrase(this.status),
       status: this.status,
       detail: this.detail,
+      field: this.field, // omitted from JSON when undefined
     };
-    if (this.field !== undefined) {
-      body.field = this.field;
-    }
-    return body;
+  }
+}
+
+/** 422 error for an invalid field. */
+export function validationError(field, detail) {
+  return new ProblemError(StatusCodes.UNPROCESSABLE_ENTITY, detail, { field });
+}
+
+/** Parses an identifier from the URL or query string; 400 if it is not a positive integer. */
+export function parseId(value, name = 'id') {
+  const id = Number(value);
+  if (!Number.isInteger(id) || id <= 0) {
+    throw new ProblemError(
+      StatusCodes.BAD_REQUEST,
+      `Parametr '${name}' musi być dodatnią liczbą całkowitą.`,
+      { field: name }
+    );
+  }
+  return id;
+}
+
+/** 400 if the request body is not a JSON object. */
+export function requireObject(body) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    throw new ProblemError(StatusCodes.BAD_REQUEST, 'Ciało żądania musi być obiektem JSON.');
   }
 }

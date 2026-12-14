@@ -1,8 +1,9 @@
 import { StatusCodes } from 'http-status-codes';
 
 export class ProductController {
-  constructor(productService) {
+  constructor(productService, seoDescriptionService) {
     this.productService = productService;
+    this.seoDescriptionService = seoDescriptionService;
   }
 
   getAll = (_req, res) => {
@@ -23,5 +24,10 @@ export class ProductController {
   update = (req, res) => {
     const product = this.productService.updateProduct(req.params.id, req.body);
     res.status(StatusCodes.OK).json(product);
+  };
+
+  generateSeoDescription = async (req, res) => {
+    const result = await this.seoDescriptionService.generate(req.params.id);
+    res.status(StatusCodes.OK).json(result);
   };
 }

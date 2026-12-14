@@ -1,34 +1,61 @@
+// Required API tests (section 7). They send real HTTP requests to the application
+// running on a separate in-memory database, so they do not depend on manually entered data.
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { StatusCodes } from 'http-status-codes';
-import { createDatabase, initDatabase, ORDER_STATUSES } from '../src/db/database.js';
+import { createDatabase, initDatabase, ROLES } from '../src/db/database.js';
 import { createApp } from '../src/app.js';
+import { UserRepository } from '../src/repositories/userRepository.js';
+import { hashPassword } from '../src/services/authService.js';
 
 describe('Sklep internetowy API', () => {
   let db;
   let server;
   let baseUrl;
-  let categories;
-  let statuses;
+  let employeeToken;
+  let clientToken;
+
+  /** Sends a JSON request with a Bearer token. */
+  const request = (method, path, token, body) =>
+    fetch(`${baseUrl}${path}`, {
+      method,
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+
+  /** Creates a user in the test database and logs in through POST /login. */
+  const createUserAndLogin = async (username, role) => {
+    const password = 'haslo-testowe';
+    new UserRepository(db).create({ username, passwordHash: await hashPassword(password), role });
+    const res = await request('POST', '/login', null, { username, password });
+    return (await res.json()).token;
+  };
+
+  const createProduct = async (name, unitPrice) => {
+    const res = await request('POST', '/products', employeeToken, {
+      name,
+      description: '<p>Opis</p>',
+      unitPrice,
+      unitWeight: 1,
+      categoryId: 1,
+    });
+    return res.json();
+  };
+
+  const createOrder = (items) =>
+    request('POST', '/orders', clientToken, { email: 'jan@example.com', phone: '600700800', items });
 
   before(async () => {
     db = createDatabase(':memory:');
     initDatabase(db);
-    const app = createApp(db);
-
-    await new Promise((resolve) => {
-      server = app.listen(0, () => {
-        const { port } = server.address();
-        baseUrl = `http://127.0.0.1:${port}`;
-        resolve();
-      });
+    const app = createApp(db, { jwtSecret: 'test-secret' });
+    server = await new Promise((resolve) => {
+      const s = app.listen(0, () => resolve(s));
     });
+    baseUrl = `http://127.0.0.1:${server.address().port}`;
 
-    const catRes = await fetch(`${baseUrl}/categories`);
-    categories = await catRes.json();
-
-    const statusRes = await fetch(`${baseUrl}/order-statuses`);
-    statuses = await statusRes.json();
+    employeeToken = await createUserAndLogin('pracownik', ROLES.EMPLOYEE);
+    clientToken = await createUserAndLogin('klient', ROLES.CLIENT);
   });
 
   after(async () => {
@@ -36,201 +63,97 @@ describe('Sklep internetowy API', () => {
     db.close();
   });
 
-  it('1. Poprawne dodanie produktu (POST /products)', async () => {
-    const res = await fetch(`${baseUrl}/products`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        name: 'Słuchawki bezprzewodowe',
-        description: '<p>Dobra jakość dźwięku</p>',
-        unitPrice: 299.99,
-        unitWeight: 0.25,
-        categoryId: categories[0].id,
-      }),
+  it('1. Poprawne dodanie produktu', async () => {
+    const res = await request('POST', '/products', employeeToken, {
+      name: 'Słuchawki',
+      description: '<p>Dobra jakość dźwięku</p>',
+      unitPrice: 299.99,
+      unitWeight: 0.25,
+      categoryId: 1,
     });
 
     assert.equal(res.status, StatusCodes.CREATED);
-    const body = await res.json();
-    assert.ok(Number.isInteger(body.id));
-    assert.equal(body.name, 'Słuchawki bezprzewodowe');
-    assert.equal(body.unitPrice, 299.99);
-    assert.equal(body.unitWeight, 0.25);
-    assert.equal(body.categoryId, categories[0].id);
+    const product = await res.json();
+    assert.ok(Number.isInteger(product.id));
+    assert.equal(product.name, 'Słuchawki');
+    assert.equal(product.unitPrice, 299.99);
+    assert.equal(product.categoryId, 1);
   });
 
   it('2. Odrzucenie próby dodania produktu z niepoprawnymi danymi', async () => {
-    const res = await fetch(`${baseUrl}/products`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        name: 'Błędny produkt',
-        description: 'Opis',
-        unitPrice: -10,
-        unitWeight: 1.0,
-        categoryId: categories[0].id,
-      }),
+    const res = await request('POST', '/products', employeeToken, {
+      name: 'Błędny produkt',
+      description: 'Opis',
+      unitPrice: -10,
+      unitWeight: 1,
+      categoryId: 1,
     });
 
     assert.equal(res.status, StatusCodes.UNPROCESSABLE_ENTITY);
-    const body = await res.json();
-    assert.equal(body.status, StatusCodes.UNPROCESSABLE_ENTITY);
-    assert.equal(body.field, 'unitPrice');
-    assert.ok(body.detail);
+    const problem = await res.json();
+    assert.equal(problem.field, 'unitPrice');
+    assert.match(problem.detail, /Cena jednostkowa produktu/);
   });
 
   it('3. Poprawne utworzenie zamówienia z co najmniej dwoma różnymi produktami', async () => {
-    const p1Res = await fetch(`${baseUrl}/products`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        name: 'Myszka',
-        description: 'Mysz optyczna',
-        unitPrice: 100.0,
-        unitWeight: 0.1,
-        categoryId: categories[0].id,
-      }),
-    });
-    const p1 = await p1Res.json();
+    const mouse = await createProduct('Mysz', 100);
+    const keyboard = await createProduct('Klawiatura', 250);
 
-    const p2Res = await fetch(`${baseUrl}/products`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        name: 'Klawiatura',
-        description: 'Klawiatura mechaniczna',
-        unitPrice: 250.0,
-        unitWeight: 0.8,
-        categoryId: categories[0].id,
-      }),
-    });
-    const p2 = await p2Res.json();
+    const res = await createOrder([
+      { productId: mouse.id, quantity: 2 },
+      { productId: keyboard.id, quantity: 1 },
+    ]);
 
-    const orderRes = await fetch(`${baseUrl}/orders`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        username: 'anna_nowak',
-        email: 'anna.nowak@example.com',
-        phone: '+48 500 600 700',
-        items: [
-          { productId: p1.id, quantity: 2 },
-          { productId: p2.id, quantity: 1 },
-        ],
-      }),
-    });
-
-    assert.equal(orderRes.status, StatusCodes.CREATED);
-    const order = await orderRes.json();
-    assert.equal(order.username, 'anna_nowak');
-    const unconfirmedStatus = statuses.find(
-      (s) => s.name === ORDER_STATUSES.UNCONFIRMED
-    );
-    assert.equal(order.statusId, unconfirmedStatus.id);
+    assert.equal(res.status, StatusCodes.CREATED);
+    const order = await res.json();
+    assert.equal(order.username, 'klient');
+    assert.equal(order.statusName, 'NIEZATWIERDZONE');
     assert.equal(order.approvedAt, null);
     assert.equal(order.items.length, 2);
-    assert.equal(order.items[0].unitPrice, 100.0);
-    assert.equal(order.items[1].unitPrice, 250.0);
+    assert.deepEqual(
+      order.items.map((i) => [i.productId, i.quantity, i.unitPrice]),
+      [
+        [mouse.id, 2, 100],
+        [keyboard.id, 1, 250],
+      ]
+    );
+    assert.equal(order.totalPrice, 450);
   });
 
   it('4. Odrzucenie próby utworzenia zamówienia z nieistniejącym produktem', async () => {
-    const res = await fetch(`${baseUrl}/orders`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        username: 'anna_nowak',
-        email: 'anna.nowak@example.com',
-        phone: '+48 500 600 700',
-        items: [{ productId: 999999, quantity: 1 }],
-      }),
-    });
+    const res = await createOrder([{ productId: 999999, quantity: 1 }]);
 
     assert.equal(res.status, StatusCodes.UNPROCESSABLE_ENTITY);
-    const body = await res.json();
-    assert.equal(body.status, StatusCodes.UNPROCESSABLE_ENTITY);
-    assert.ok(body.detail);
+    const problem = await res.json();
+    assert.equal(problem.field, 'items[0].productId');
+    assert.match(problem.detail, /999999/);
   });
 
   it('5. Odrzucenie niedozwolonej zmiany stanu zamówienia', async () => {
-    const pRes = await fetch(`${baseUrl}/products`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        name: 'Monitor',
-        description: 'Monitor 27 cali',
-        unitPrice: 900.0,
-        unitWeight: 4.5,
-        categoryId: categories[0].id,
-      }),
-    });
-    const product = await pRes.json();
+    const product = await createProduct('Monitor', 900);
+    const order = await (await createOrder([{ productId: product.id, quantity: 1 }])).json();
 
-    const oRes = await fetch(`${baseUrl}/orders`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        username: 'marek',
-        email: 'marek@example.com',
-        phone: '123456789',
-        items: [{ productId: product.id, quantity: 1 }],
-      }),
-    });
-    const order = await oRes.json();
+    // NIEZATWIERDZONE -> ZREALIZOWANE (statusId 4) is not allowed.
+    const res = await request('PATCH', `/orders/${order.id}/status`, employeeToken, { statusId: 4 });
 
-    const completedStatus = statuses.find(
-      (s) => s.name === ORDER_STATUSES.COMPLETED
-    );
+    assert.equal(res.status, StatusCodes.CONFLICT);
+    assert.match((await res.json()).detail, /NIEZATWIERDZONE.*ZREALIZOWANE/);
 
-    // NIEZATWIERDZONE -> ZREALIZOWANE is not allowed
-    const invalidRes = await fetch(`${baseUrl}/orders/${order.id}/status`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ statusId: completedStatus.id }),
-    });
-
-    assert.equal(invalidRes.status, StatusCodes.CONFLICT);
-    const errBody = await invalidRes.json();
-    assert.equal(errBody.status, StatusCodes.CONFLICT);
+    const after = await (await request('GET', `/orders/${order.id}`, employeeToken)).json();
+    assert.equal(after.statusName, 'NIEZATWIERDZONE');
   });
 
   it('6. Zmiana ceny produktu nie wpływa na wartość istniejącego zamówienia', async () => {
-    const pRes = await fetch(`${baseUrl}/products`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        name: 'Dysk SSD',
-        description: 'Dysk 1TB',
-        unitPrice: 300.0,
-        unitWeight: 0.05,
-        categoryId: categories[0].id,
-      }),
-    });
-    const product = await pRes.json();
+    const product = await createProduct('Dysk SSD', 300);
+    const order = await (await createOrder([{ productId: product.id, quantity: 2 }])).json();
+    assert.equal(order.totalPrice, 600);
 
-    const oRes = await fetch(`${baseUrl}/orders`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        username: 'piotr',
-        email: 'piotr@example.com',
-        phone: '987654321',
-        items: [{ productId: product.id, quantity: 2 }],
-      }),
-    });
-    const order = await oRes.json();
-    assert.equal(order.items[0].unitPrice, 300.0);
-
-    // Update product price
-    const patchRes = await fetch(`${baseUrl}/products/${product.id}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ unitPrice: 450.0 }),
-    });
+    const patchRes = await request('PATCH', `/products/${product.id}`, employeeToken, { unitPrice: 450 });
     assert.equal(patchRes.status, StatusCodes.OK);
+    assert.equal((await patchRes.json()).unitPrice, 450);
 
-    // Fetch order again and verify price is still 300.0
-    const getOrderRes = await fetch(`${baseUrl}/orders/${order.id}`);
-    assert.equal(getOrderRes.status, StatusCodes.OK);
-    const fetchedOrder = await getOrderRes.json();
-    assert.equal(fetchedOrder.items[0].unitPrice, 300.0);
+    const after = await (await request('GET', `/orders/${order.id}`, employeeToken)).json();
+    assert.equal(after.items[0].unitPrice, 300);
+    assert.equal(after.totalPrice, 600);
   });
 });

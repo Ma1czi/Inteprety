@@ -1,67 +1,29 @@
+// Initializes the database (tables, categories, order statuses, roles) and creates demo accounts.
+// Products can then be added with POST /init (e.g. examples/products.csv).
 import { config } from '../config/env.js';
-import { createDatabase, initDatabase, ORDER_STATUSES } from './database.js';
-import { CategoryRepository } from '../repositories/categoryRepository.js';
-import { OrderStatusRepository } from '../repositories/orderStatusRepository.js';
-import { ProductRepository } from '../repositories/productRepository.js';
-import { OrderRepository } from '../repositories/orderRepository.js';
+import { createDatabase, initDatabase, ROLES } from './database.js';
+import { UserRepository } from '../repositories/userRepository.js';
+import { hashPassword } from '../services/authService.js';
 
 const db = createDatabase(config.dbPath);
 initDatabase(db);
+const userRepository = new UserRepository(db);
 
-const categoryRepo = new CategoryRepository(db);
-const statusRepo = new OrderStatusRepository(db);
-const productRepo = new ProductRepository(db);
-const orderRepo = new OrderRepository(db);
+// Passwords come from .env, never from the repository.
+const DEMO_USERS = [
+  { username: 'pracownik', role: ROLES.EMPLOYEE, password: process.env.SEED_EMPLOYEE_PASSWORD },
+  { username: 'jan_kowalski', role: ROLES.CLIENT, password: process.env.SEED_CLIENT_PASSWORD },
+];
 
-const existingProducts = productRepo.findAll();
-if (existingProducts.length === 0) {
-  const categories = categoryRepo.findAll();
-  const electronics = categories.find((c) => c.name === 'Elektronika') || categories[0];
-  const books = categories.find((c) => c.name === 'Książki') || categories[0];
-  const sport = categories.find((c) => c.name === 'Sport') || categories[0];
-
-  const laptop = productRepo.create({
-    name: 'Laptop Pro 15',
-    description: '<p>Wydajny laptop do pracy i nauki.</p>',
-    unitPrice: 4299.99,
-    unitWeight: 1.65,
-    categoryId: electronics.id,
-  });
-
-  const book = productRepo.create({
-    name: 'Czysty Kod',
-    description: '<p>Podręcznik dobrego programowania.</p>',
-    unitPrice: 89.5,
-    unitWeight: 0.55,
-    categoryId: books.id,
-  });
-
-  const ball = productRepo.create({
-    name: 'Piłka nożna',
-    description: '<p>Piłka meczowa rozmiar 5.</p>',
-    unitPrice: 129.0,
-    unitWeight: 0.43,
-    categoryId: sport.id,
-  });
-
-  const unconfirmed = statusRepo.findByName(ORDER_STATUSES.UNCONFIRMED);
-  orderRepo.createWithItems(
-    {
-      createdAt: new Date().toISOString(),
-      statusId: unconfirmed.id,
-      username: 'jan_kowalski',
-      email: 'jan.kowalski@example.com',
-      phone: '+48 600 700 800',
-    },
-    [
-      { productId: laptop.id, quantity: 1, unitPrice: laptop.unitPrice },
-      { productId: book.id, quantity: 2, unitPrice: book.unitPrice },
-    ]
-  );
-
-  console.log('Dodano przykładowe produkty i zamówienie.');
-} else {
-  console.log('Baza zawiera już produkty — pominięto seedowanie.');
+for (const { username, role, password } of DEMO_USERS) {
+  if (userRepository.findByUsername(username)) {
+    console.log(`Użytkownik '${username}' już istnieje.`);
+  } else if (!password) {
+    console.log(`Nie utworzono użytkownika '${username}': brak hasła w .env.`);
+  } else {
+    userRepository.create({ username, passwordHash: await hashPassword(password), role });
+    console.log(`Utworzono użytkownika '${username}' (${role}).`);
+  }
 }
 
 db.close();

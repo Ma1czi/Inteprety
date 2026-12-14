@@ -10,8 +10,10 @@ export class ProductRepository {
     return this.db
       .prepare(`
         SELECT p.id, p.name, p.description, p.unit_price AS unitPrice,
-               p.unit_weight AS unitWeight, p.category_id AS categoryId
+               p.unit_weight AS unitWeight, p.category_id AS categoryId,
+               c.name AS categoryName
         FROM products p
+        JOIN categories c ON c.id = p.category_id
         ORDER BY p.id
       `)
       .all();
@@ -21,8 +23,10 @@ export class ProductRepository {
     return this.db
       .prepare(`
         SELECT p.id, p.name, p.description, p.unit_price AS unitPrice,
-               p.unit_weight AS unitWeight, p.category_id AS categoryId
+               p.unit_weight AS unitWeight, p.category_id AS categoryId,
+               c.name AS categoryName
         FROM products p
+        JOIN categories c ON c.id = p.category_id
         WHERE p.id = ?
       `)
       .get(id);
@@ -36,6 +40,24 @@ export class ProductRepository {
       `)
       .run(name, description, unitPrice, unitWeight, categoryId);
     return this.findById(result.lastInsertRowid);
+  }
+
+  count() {
+    return this.db.prepare('SELECT COUNT(*) AS count FROM products').get().count;
+  }
+
+  /** Inserts many products in one transaction: either all are saved or none. */
+  createMany(products) {
+    const insert = this.db.prepare(`
+      INSERT INTO products (name, description, unit_price, unit_weight, category_id)
+      VALUES (?, ?, ?, ?, ?)
+    `);
+    const insertAll = this.db.transaction(() => {
+      for (const p of products) {
+        insert.run(p.name, p.description, p.unitPrice, p.unitWeight, p.categoryId);
+      }
+    });
+    insertAll();
   }
 
   update(id, fields) {

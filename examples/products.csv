@@ -1,0 +1,7 @@
+name,description,unitPrice,unitWeight,categoryId
+Laptop Pro 15,"<p>Wydajny laptop do pracy i nauki, ekran 15,6 cala.</p>",4299.99,1.65,1
+Słuchawki bezprzewodowe,<p>Redukcja szumów i 30 h pracy na baterii.</p>,349.00,0.25,1
+Czysty Kod,<p>Podręcznik dobrego programowania.</p>,89.50,0.55,2
+Kurtka przeciwdeszczowa,<p>Lekka kurtka z kapturem.</p>,219.90,0.6,3
+Konewka 5 l,<p>Plastikowa konewka ogrodowa.</p>,24.99,0.4,4
+Piłka nożna,<p>Piłka meczowa rozmiar 5.</p>,129.00,0.43,5

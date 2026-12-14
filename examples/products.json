@@ -1,0 +1,16 @@
+[
+  {
+    "name": "Mata do jogi",
+    "description": "<p>Antypoślizgowa mata o grubości 6 mm.</p>",
+    "unitPrice": 79.99,
+    "unitWeight": 1.1,
+    "categoryId": 5
+  },
+  {
+    "name": "Lampka biurkowa LED",
+    "description": "<p>Regulowana barwa światła.</p>",
+    "unitPrice": 119.0,
+    "unitWeight": 0.8,
+    "categoryId": 1
+  }
+]

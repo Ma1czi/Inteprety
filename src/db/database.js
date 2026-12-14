@@ -9,6 +9,13 @@ export const ORDER_STATUSES = {
   COMPLETED: 'ZREALIZOWANE',
 };
 
+export const ROLES = {
+  CLIENT: 'KLIENT',
+  EMPLOYEE: 'PRACOWNIK',
+};
+
+const DEFAULT_ROLES = [ROLES.CLIENT, ROLES.EMPLOYEE];
+
 const DEFAULT_CATEGORIES = [
   'Elektronika',
   'Książki',
@@ -87,18 +94,41 @@ export function initDatabase(db) {
       FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE CASCADE,
       FOREIGN KEY (product_id) REFERENCES products(id)
     );
+
+    CREATE TABLE IF NOT EXISTS roles (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL UNIQUE
+    );
+
+    CREATE TABLE IF NOT EXISTS users (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      username TEXT NOT NULL UNIQUE,
+      password_hash TEXT NOT NULL,
+      role_id INTEGER NOT NULL,
+      FOREIGN KEY (role_id) REFERENCES roles(id)
+    );
+
+    CREATE TABLE IF NOT EXISTS opinions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      order_id INTEGER NOT NULL UNIQUE,
+      rating INTEGER NOT NULL CHECK (rating BETWEEN 1 AND 5),
+      content TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE CASCADE
+    );
   `);
 
   seedDictionaries(db);
 }
 
 /**
- * Seeds predefined categories and order statuses.
+ * Seeds predefined categories, order statuses and user roles.
  * @param {import('better-sqlite3').Database} db
  */
 export function seedDictionaries(db) {
   const insertCategory = db.prepare('INSERT OR IGNORE INTO categories (name) VALUES (?)');
   const insertStatus = db.prepare('INSERT OR IGNORE INTO order_statuses (name) VALUES (?)');
+  const insertRole = db.prepare('INSERT OR IGNORE INTO roles (name) VALUES (?)');
 
   const runSeed = db.transaction(() => {
     for (const name of DEFAULT_CATEGORIES) {
@@ -106,6 +136,9 @@ export function seedDictionaries(db) {
     }
     for (const name of DEFAULT_STATUSES) {
       insertStatus.run(name);
+    }
+    for (const name of DEFAULT_ROLES) {
+      insertRole.run(name);
     }
   });
 
