@@ -142,3 +142,90 @@ Plik jest wysyłany w ciele żądania, a format serwer rozpoznaje po nagłówku 
 - Opinię można dodać tylko do zamówienia ZREALIZOWANEGO lub ANULOWANEGO i tylko jedną (inaczej `409`).
 - Dodaje ją tylko klient, który złożył zamówienie. Pracownik widzi wszystkie opinie.
 - `GET /orders/:id/opinions` zwraca opinię albo `404`, jeśli jej nie ma.
+
+## Propozycje komend weryfikujących działanie
+
+Poniższe komendy można wkleić bezpośrednio do terminala (zakładają uruchomiony serwer na `http://localhost:3000` oraz uzupełniony plik `.env`).
+
+### Podstawowe komendy
+
+1. **Publiczne endpointy (bez logowania):**
+   ```bash
+   curl http://localhost:3000/products
+   curl http://localhost:3000/categories
+   curl http://localhost:3000/order-statuses
+   ```
+
+2. **Logowanie jako pracownik i zapisanie tokenu:**
+   ```bash
+   EMP_TOKEN=$(curl -s -X POST http://localhost:3000/login -H "Content-Type: application/json" -d "{\"username\":\"pracownik\",\"password\":\"$(grep ^SEED_EMPLOYEE_PASSWORD= .env | cut -d= -f2-)\"}" | node -pe 'JSON.parse(require("fs").readFileSync(0)).token')
+   ```
+
+3. **Dodanie i edycja produktu (PRACOWNIK):**
+   ```bash
+   curl -X POST http://localhost:3000/products \
+     -H "Authorization: Bearer $EMP_TOKEN" \
+     -H "Content-Type: application/json" \
+     -d '{"name":"Klawiatura mechaniczna","description":"Przełączniki brązowe, układ US","unitPrice":299.99,"unitWeight":0.85,"categoryId":1}'
+
+   curl -X PATCH http://localhost:3000/products/1 \
+     -H "Authorization: Bearer $EMP_TOKEN" \
+     -H "Content-Type: application/json" \
+     -d '{"unitPrice":279.99}'
+   ```
+
+4. **Logowanie jako klient i złożenie zamówienia (KLIENT):**
+   ```bash
+   CLIENT_TOKEN=$(curl -s -X POST http://localhost:3000/login -H "Content-Type: application/json" -d "{\"username\":\"jan_kowalski\",\"password\":\"$(grep ^SEED_CLIENT_PASSWORD= .env | cut -d= -f2-)\"}" | node -pe 'JSON.parse(require("fs").readFileSync(0)).token')
+
+   curl -X POST http://localhost:3000/orders \
+     -H "Authorization: Bearer $CLIENT_TOKEN" \
+     -H "Content-Type: application/json" \
+     -d '{"email":"jan@example.com","phone":"600700800","items":[{"productId":1,"quantity":2}]}'
+   ```
+
+5. **Zmiana stanu zamówienia na ZATWIERDZONE (2) i ZREALIZOWANE (4) (PRACOWNIK):**
+   ```bash
+   curl -X PATCH http://localhost:3000/orders/1/status \
+     -H "Authorization: Bearer $EMP_TOKEN" \
+     -H "Content-Type: application/json" \
+     -d '{"statusId":2}'
+
+   curl -X PATCH http://localhost:3000/orders/1/status \
+     -H "Authorization: Bearer $EMP_TOKEN" \
+     -H "Content-Type: application/json" \
+     -d '{"statusId":4}'
+   ```
+
+### Rozszerzenia (D1–D4)
+
+- **D3 — Inicjalizacja produktów z pliku CSV (na pustej bazie produktów):**
+  ```bash
+  curl -X POST http://localhost:3000/init \
+    -H "Authorization: Bearer $EMP_TOKEN" \
+    -H "Content-Type: text/csv" \
+    --data-binary @examples/products.csv
+  ```
+
+- **D1 — Wygenerowanie opisu SEO przez model językowy (PRACOWNIK):**
+  ```bash
+  curl -X POST http://localhost:3000/products/1/seo-description \
+    -H "Authorization: Bearer $EMP_TOKEN"
+  ```
+
+- **D2 — Weryfikacja blokady dostępu (`401` bez tokenu, `403` dla złej roli):**
+  ```bash
+  curl -i http://localhost:3000/orders
+  curl -i -X POST http://localhost:3000/products -H "Authorization: Bearer $CLIENT_TOKEN" -H "Content-Type: application/json" -d '{}'
+  ```
+
+- **D4 — Dodanie opinii do zrealizowanego zamówienia (KLIENT) i odczyt (KLIENT/PRACOWNIK):**
+  ```bash
+  curl -X POST http://localhost:3000/orders/1/opinions \
+    -H "Authorization: Bearer $CLIENT_TOKEN" \
+    -H "Content-Type: application/json" \
+    -d '{"rating":5,"content":"Bardzo szybka realizacja zamówienia."}'
+
+  curl http://localhost:3000/orders/1/opinions \
+    -H "Authorization: Bearer $EMP_TOKEN"
+  ```
